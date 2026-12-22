@@ -33,6 +33,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const cropPreviewGroup = document.getElementById("crop-preview-group");
     const cropDimensions = document.getElementById("crop-dimensions");
     const cropOverlay = document.getElementById("crop-overlay");
+    const cropStage = document.getElementById("crop-stage");
     const formatSelect = document.getElementById("format");
     const qualityGroup = document.getElementById("quality-group");
     const qualityInput = document.getElementById("quality");
@@ -242,11 +243,16 @@ document.addEventListener("DOMContentLoaded", () => {
         };
     }
 
+    function isCropOverlayVisible() {
+        return Boolean(cropOverlay && cropOverlay.style.display === "block");
+    }
+
     function renderCropOverlay() {
         if (!cropOverlay || !imagePreview) return;
         const show = (currentImageAction === "crop" || currentImageAction === "all") && selectedFiles.length === 1 && originalWidth > 0;
         if (!show) {
             cropOverlay.style.display = "none";
+            if (cropStage) cropStage.classList.remove("crop-active");
             return;
         }
 
@@ -264,6 +270,7 @@ document.addEventListener("DOMContentLoaded", () => {
         const offsetY = imgRect.top - stageRect.top;
 
         cropOverlay.style.display = "block";
+        if (cropStage) cropStage.classList.add("crop-active");
         cropOverlay.style.left = (offsetX + l) + "px";
         cropOverlay.style.top = (offsetY + t) + "px";
         cropOverlay.style.width = Math.max(10, r - l) + "px";
@@ -292,15 +299,65 @@ document.addEventListener("DOMContentLoaded", () => {
 
     // Drag & Resize Pointer Handlers for Crop Overlay (mouse + touch)
     let isDraggingCrop = false;
+    let activePointerId = null;
     let dragMode = "move"; // 'move' or handle name e.g. 'nw'
     let startX = 0, startY = 0;
     let startL = 0, startT = 0, startR = 0, startB = 0;
 
-    if (cropOverlay) {
-        cropOverlay.addEventListener("pointerdown", (e) => {
+    function resolveCropDragMode(clientX, clientY, target, isTouch) {
+        if (target && target.closest) {
+            const handleEl = target.closest("[data-handle]");
+            if (handleEl) return handleEl.getAttribute("data-handle");
+        }
+        if (!cropOverlay) return null;
+
+        const rect = cropOverlay.getBoundingClientRect();
+        const hit = isTouch ? 26 : 14;
+        if (
+            clientX < rect.left - hit ||
+            clientX > rect.right + hit ||
+            clientY < rect.top - hit ||
+            clientY > rect.bottom + hit
+        ) {
+            return null;
+        }
+
+        const distL = Math.abs(clientX - rect.left);
+        const distR = Math.abs(clientX - rect.right);
+        const distT = Math.abs(clientY - rect.top);
+        const distB = Math.abs(clientY - rect.bottom);
+
+        let nearL = distL <= hit;
+        let nearR = distR <= hit;
+        let nearT = distT <= hit;
+        let nearB = distB <= hit;
+
+        if (nearL && nearR) {
+            if (distL < distR) nearR = false;
+            else nearL = false;
+        }
+        if (nearT && nearB) {
+            if (distT < distB) nearB = false;
+            else nearT = false;
+        }
+
+        const mode = (nearT ? "n" : nearB ? "s" : "") + (nearL ? "w" : nearR ? "e" : "");
+        if (mode) return mode;
+
+        const inside = clientX >= rect.left && clientX <= rect.right && clientY >= rect.top && clientY <= rect.bottom;
+        return inside ? "move" : null;
+    }
+
+    if (cropStage) {
+        cropStage.addEventListener("pointerdown", (e) => {
+            if (!isCropOverlayVisible()) return;
+            const mode = resolveCropDragMode(e.clientX, e.clientY, e.target, e.pointerType === "touch");
+            if (!mode) return;
+
             e.preventDefault();
             isDraggingCrop = true;
-            dragMode = e.target.getAttribute("data-handle") || "move";
+            activePointerId = e.pointerId;
+            dragMode = mode;
             startX = e.clientX;
             startY = e.clientY;
 
@@ -309,15 +366,29 @@ document.addEventListener("DOMContentLoaded", () => {
             startR = parseInt(cropRightInput.value, 10) || originalWidth;
             startB = parseInt(cropBottomInput.value, 10) || originalHeight;
 
-            try { cropOverlay.setPointerCapture(e.pointerId); } catch (_) {}
-            document.addEventListener("pointermove", onCropPointerMove);
-            document.addEventListener("pointerup", onCropPointerUp);
-            document.addEventListener("pointercancel", onCropPointerUp);
+            try { cropStage.setPointerCapture(e.pointerId); } catch (_) {}
+            window.addEventListener("pointermove", onCropPointerMove);
+            window.addEventListener("pointerup", onCropPointerUp);
+            window.addEventListener("pointercancel", onCropPointerUp);
         });
+
+        cropStage.addEventListener("touchstart", (e) => {
+            if (!isCropOverlayVisible() || e.touches.length !== 1) return;
+            const touch = e.touches[0];
+            if (resolveCropDragMode(touch.clientX, touch.clientY, e.target, true)) {
+                e.preventDefault();
+            }
+        }, { passive: false });
+
+        cropStage.addEventListener("touchmove", (e) => {
+            if (isDraggingCrop) e.preventDefault();
+        }, { passive: false });
     }
 
     function onCropPointerMove(e) {
         if (!isDraggingCrop) return;
+        if (activePointerId !== null && e.pointerId !== activePointerId) return;
+        e.preventDefault();
         const { scaleX, scaleY } = getRenderedScale();
         if (scaleX === 0 || scaleY === 0) return;
 
@@ -350,11 +421,17 @@ document.addEventListener("DOMContentLoaded", () => {
         updateCropPreview();
     }
 
-    function onCropPointerUp() {
+    function onCropPointerUp(e) {
+        if (!isDraggingCrop) return;
+        if (activePointerId !== null && e && e.pointerId !== activePointerId) return;
+        if (cropStage && activePointerId !== null) {
+            try { cropStage.releasePointerCapture(activePointerId); } catch (_) {}
+        }
         isDraggingCrop = false;
-        document.removeEventListener("pointermove", onCropPointerMove);
-        document.removeEventListener("pointerup", onCropPointerUp);
-        document.removeEventListener("pointercancel", onCropPointerUp);
+        activePointerId = null;
+        window.removeEventListener("pointermove", onCropPointerMove);
+        window.removeEventListener("pointerup", onCropPointerUp);
+        window.removeEventListener("pointercancel", onCropPointerUp);
     }
 
     // ── Image File Handling ────────────────────────────────────────────────

@@ -668,7 +668,16 @@ body.dark .btn-primary:hover:not(:disabled) {
     display: inline-block;
     max-width: 100%;
     margin: 0 auto;
+    padding: 1.5rem;
     user-select: none;
+    -webkit-user-select: none;
+}
+
+.image-preview-wrapper.crop-active {
+    touch-action: none;
+    -webkit-touch-callout: none;
+    user-select: none;
+    -webkit-user-select: none;
 }
 
 .image-preview {
@@ -676,6 +685,10 @@ body.dark .btn-primary:hover:not(:disabled) {
     max-height: 400px;
     object-fit: contain;
     display: block;
+    pointer-events: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
     user-drag: none;
     -webkit-user-drag: none;
 }
@@ -690,6 +703,9 @@ body.dark .btn-primary:hover:not(:disabled) {
     display: none;
     z-index: 10;
     touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
 }
 
 /* Rule of Thirds (3x3 / 9-Grid Lines) */
@@ -734,22 +750,43 @@ body.dark .btn-primary:hover:not(:disabled) {
 /* Crop Handles */
 .crop-handle {
     position: absolute;
-    width: 10px;
-    height: 10px;
+    width: 12px;
+    height: 12px;
     background-color: #ffffff;
     border: 2px solid #007bff;
-    border-radius: 2px;
+    border-radius: 3px;
     box-sizing: border-box;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+    transform: translate(-50%, -50%);
+    touch-action: none;
 }
 
-.crop-handle.nw { top: -5px; left: -5px; cursor: nwse-resize; }
-.crop-handle.n  { top: -5px; left: calc(50% - 5px); cursor: ns-resize; }
-.crop-handle.ne { top: -5px; right: -5px; cursor: nesw-resize; }
-.crop-handle.e  { top: calc(50% - 5px); right: -5px; cursor: ew-resize; }
-.crop-handle.se { bottom: -5px; right: -5px; cursor: nwse-resize; }
-.crop-handle.s  { bottom: -5px; left: calc(50% - 5px); cursor: ns-resize; }
-.crop-handle.sw { bottom: -5px; left: -5px; cursor: nesw-resize; }
-.crop-handle.w  { top: calc(50% - 5px); left: -5px; cursor: ew-resize; }
+.crop-handle::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 44px;
+    height: 44px;
+    transform: translate(-50%, -50%);
+}
+
+.crop-handle.nw { top: 0;    left: 0;    cursor: nwse-resize; z-index: 12; }
+.crop-handle.n  { top: 0;    left: 50%;  cursor: ns-resize;   z-index: 11; }
+.crop-handle.ne { top: 0;    left: 100%; cursor: nesw-resize; z-index: 12; }
+.crop-handle.e  { top: 50%;  left: 100%; cursor: ew-resize;   z-index: 11; }
+.crop-handle.se { top: 100%; left: 100%; cursor: nwse-resize; z-index: 12; }
+.crop-handle.s  { top: 100%; left: 50%;  cursor: ns-resize;   z-index: 11; }
+.crop-handle.sw { top: 100%; left: 0;    cursor: nesw-resize; z-index: 12; }
+.crop-handle.w  { top: 50%;  left: 0;    cursor: ew-resize;   z-index: 11; }
+
+@media (pointer: coarse), (max-width: 768px) {
+    .crop-handle {
+        width: 16px;
+        height: 16px;
+        border-radius: 50%;
+    }
+}
 
 .image-meta {
     width: 100%;
